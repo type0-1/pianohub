@@ -1,18 +1,8 @@
-// A tiny Web Audio synth — just enough to demo the test scale audibly and give a
-// sound cue per note result. Deliberately not a real piano voice; that's a later phase.
+// A tiny oscillator-based UI feedback sound — a short chime/buzz per note result.
+// The actual note sound you hear when you play a key comes from instruments.ts
+// (real sampled instruments), not this.
 
-let audioContext: AudioContext | null = null;
-
-function getAudioContext(): AudioContext {
-  audioContext ??= new AudioContext();
-  return audioContext;
-}
-
-/** Must be called from inside a user-gesture handler (e.g. a click) to satisfy autoplay policies. */
-export async function unlockAudio(): Promise<void> {
-  const ctx = getAudioContext();
-  if (ctx.state === 'suspended') await ctx.resume();
-}
+import { getAudioContext } from './audioContext';
 
 function midiToFrequency(pitch: number): number {
   return 440 * Math.pow(2, (pitch - 69) / 12);
@@ -45,35 +35,15 @@ export type FeedbackStatus = 'correct' | 'early' | 'late' | 'missed' | 'extra';
 export function playFeedback(status: FeedbackStatus): void {
   switch (status) {
     case 'correct':
-      playTone(84, 120, { gain: 0.12 });
+      playTone(84, 120, { gain: 0.1 });
       break;
     case 'early':
     case 'late':
-      playTone(76, 100, { gain: 0.1, type: 'triangle' });
+      playTone(76, 100, { gain: 0.08, type: 'triangle' });
       break;
     case 'missed':
     case 'extra':
-      playTone(45, 180, { gain: 0.08, type: 'sawtooth' });
+      playTone(45, 180, { gain: 0.07, type: 'sawtooth' });
       break;
   }
-}
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-export interface DemoNote {
-  pitch: number;
-  startTime: number;
-  duration: number;
-}
-
-/** Plays a lesson's notes audibly in sequence, relative to each note's startTime. */
-export async function playDemo(notes: DemoNote[], options: { type?: OscillatorType } = {}): Promise<void> {
-  const sorted = [...notes].sort((a, b) => a.startTime - b.startTime);
-  let elapsed = 0;
-  for (const noteEvent of sorted) {
-    await delay(noteEvent.startTime - elapsed);
-    elapsed = noteEvent.startTime;
-    playTone(noteEvent.pitch, Math.min(noteEvent.duration, 450), { gain: 0.15, type: options.type });
-  }
-  await delay(300); // let the last note ring out
 }

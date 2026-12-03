@@ -3,7 +3,9 @@ import { LessonMatcher } from '@pianohub/engine';
 import type { ExpectedNote, NoteResult } from '@pianohub/engine';
 import { listenToAllMidiInputs } from './midi';
 import { listenToComputerKeyboard, COMPUTER_KEYBOARD_HINT } from './keyboardInput';
-import { unlockAudio, playTone, playDemo, playFeedback } from './synth';
+import { unlockAudio } from './audioContext';
+import { playFeedback } from './synth';
+import { ensureInstrumentLoaded, playInstrumentNote, INSTRUMENT_OPTIONS, type InstrumentId } from './instruments';
 import { Keyboard, type KeyVisualStatus } from './Keyboard';
 import './App.css';
 
@@ -28,13 +30,6 @@ const KEYBOARD_HIGH = 96; // C7 — 61 keys, matching the CT-S1/NP15's real rang
 const TARGET_PITCHES = new Set(SCALE.map((note) => note.pitch));
 const KEY_RESET_MS = 650;
 
-const TONE_OPTIONS: { value: OscillatorType; label: string }[] = [
-  { value: 'sine', label: 'Sine' },
-  { value: 'triangle', label: 'Triangle' },
-  { value: 'square', label: 'Square' },
-  { value: 'sawtooth', label: 'Sawtooth' },
-];
-
 type Phase = 'idle' | 'demo' | 'listening' | 'finished';
 
 interface LiveResult extends NoteResult {
@@ -49,12 +44,35 @@ function App() {
   const [score, setScore] = useState<number | null>(null);
   const [keyStates, setKeyStates] = useState<Partial<Record<number, KeyVisualStatus>>>({});
   const [announcement, setAnnouncement] = useState('');
-  const [toneType, setToneType] = useState<OscillatorType>('sine');
+  const [instrumentId, setInstrumentId] = useState<InstrumentId>('acoustic-piano');
+  const [instrumentReady, setInstrumentReady] = useState(false);
+  const [instrumentError, setInstrumentError] = useState<string | null>(null);
 
-  const toneTypeRef = useRef<OscillatorType>('sine');
+  const instrumentIdRef = useRef<InstrumentId>('acoustic-piano');
+
+  const loadInstrument = (id: InstrumentId) => {
+    instrumentIdRef.current = id;
+    setInstrumentReady(false);
+    setInstrumentError(null);
+    ensureInstrumentLoaded(id)
+      .then(() => {
+        if (instrumentIdRef.current === id) setInstrumentReady(true);
+      })
+      .catch((error: unknown) => {
+        if (instrumentIdRef.current === id) {
+          setInstrumentError(error instanceof Error ? error.message : String(error));
+        }
+      });
+  };
+
   useEffect(() => {
-    toneTypeRef.current = toneType;
-  }, [toneType]);
+    // Preload the default instrument on mount. instrumentReady already starts
+    // false (its useState default), so there's nothing to set synchronously here
+    // — only the eventual async resolution flips it.
+    ensureInstrumentLoaded(instrumentIdRef.current)
+      .then(() => setInstrumentReady(true))
+      .catch((error: unknown) => setInstrumentError(error instanceof Error ? error.message : String(error)));
+  }, []);
 
   const matcherRef = useRef<LessonMatcher | null>(null);
   const startRef = useRef<number | null>(null);
@@ -85,7 +103,7 @@ function App() {
   // grading (matching + scoring) layers on top of that only while actively listening.
   const handleNoteOn = (pitch: number, timestamp: number, velocity: number) => {
     void unlockAudio(); // harmless if already unlocked; lets freeplay work before Start is ever pressed
-    playTone(pitch, 320, { type: toneTypeRef.current, gain: 0.18 });
+    playInstrumentNote(instrumentIdRef.current, pitch, velocity);
 
     const matcher = matcherRef.current;
     const start = startRef.current;
@@ -134,7 +152,15 @@ function App() {
     setScore(null);
     setKeyStates({});
     await unlockAudio();
-    await playDemo(SCALE, { type: toneType });
+    await ensureInstrumentLoaded(instrumentId);
+    const sortedScale = [...SCALE].sort((a, b) => a.startTime - b.startTime);
+    let elapsed = 0;
+    for (const note of sortedScale) {
+      await new Promise<void>((resolve) => setTimeout(resolve, note.startTime - elapsed));
+      elapsed = note.startTime;
+      playInstrumentNote(instrumentId, note.pitch, 100, note.duration / 1000);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 400)); // let the last note ring out
     matcherRef.current = new LessonMatcher(SCALE);
     startRef.current = performance.now();
     resultKeyRef.current = 0;
@@ -188,14 +214,26 @@ function App() {
             ))}
           </ol>
           <label className="tone-picker">
-            Tone
-            <select value={toneType} onChange={(event) => setToneType(event.target.value as OscillatorType)}>
-              {TONE_OPTIONS.map((option) => (
+            Instrument
+            <select
+              value={instrumentId}
+              onChange={(event) => {
+                const id = event.target.value as InstrumentId;
+                setInstrumentId(id);
+                loadInstrument(id);
+              }}
+            >
+              {INSTRUMENT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
             </select>
+            {instrumentError ? (
+              <span className="hint error">{instrumentError}</span>
+            ) : (
+              !instrumentReady && <span className="hint">loading…</span>
+            )}
           </label>
         </div>
         <Keyboard
@@ -213,7 +251,7 @@ function App() {
             type="button"
             className="btn-primary"
             onClick={() => void handleStart()}
-            disabled={phase === 'demo' || phase === 'listening'}
+            disabled={phase === 'demo' || phase === 'listening' || !instrumentReady}
           >
             {phase === 'demo' ? 'Playing demo…' : 'Start'}
           </button>
