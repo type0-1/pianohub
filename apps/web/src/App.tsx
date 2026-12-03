@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { LessonMatcher } from '@pianohub/engine';
 import type { ExpectedNote, NoteResult } from '@pianohub/engine';
 import { listenToAllMidiInputs } from './midi';
+import { listenToComputerKeyboard, COMPUTER_KEYBOARD_HINT } from './keyboardInput';
+import { unlockAudio, playDemo, playFeedback } from './synth';
+import { Keyboard, type KeyVisualStatus } from './Keyboard';
 import './App.css';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -12,13 +15,20 @@ function pitchName(pitch: number): string {
 }
 
 // C major scale, one note every 600ms — just enough to validate the engine against
-// real hardware before any real lesson content exists.
+// real input (hardware or computer-keyboard) before any real lesson content exists.
 const SCALE: ExpectedNote[] = [60, 62, 64, 65, 67].map((pitch, i) => ({
   id: `scale-${i}`,
   pitch,
   startTime: i * 600,
   duration: 400,
 }));
+
+const KEYBOARD_LOW = 55; // G3
+const KEYBOARD_HIGH = 72; // C5
+const TARGET_PITCHES = new Set(SCALE.map((note) => note.pitch));
+const KEY_RESET_MS = 650;
+
+type Phase = 'idle' | 'demo' | 'listening' | 'finished';
 
 interface LiveResult extends NoteResult {
   key: number;
@@ -27,40 +37,87 @@ interface LiveResult extends NoteResult {
 function App() {
   const [inputNames, setInputNames] = useState<string[]>([]);
   const [midiError, setMidiError] = useState<string | null>(null);
-  const [started, setStarted] = useState(false);
+  const [phase, setPhase] = useState<Phase>('idle');
   const [liveResults, setLiveResults] = useState<LiveResult[]>([]);
   const [score, setScore] = useState<number | null>(null);
+  const [keyStates, setKeyStates] = useState<Partial<Record<number, KeyVisualStatus>>>({});
+  const [announcement, setAnnouncement] = useState('');
 
   const matcherRef = useRef<LessonMatcher | null>(null);
   const startRef = useRef<number | null>(null);
   const resultKeyRef = useRef(0);
+  const phaseRef = useRef<Phase>('idle');
+  const resetTimeoutsRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  const flashKey = (pitch: number, status: KeyVisualStatus) => {
+    setKeyStates((prev) => ({ ...prev, [pitch]: status }));
+    const existing = resetTimeoutsRef.current.get(pitch);
+    if (existing) clearTimeout(existing);
+    const timeout = setTimeout(() => {
+      setKeyStates((prev) => {
+        const next = { ...prev };
+        delete next[pitch];
+        return next;
+      });
+      resetTimeoutsRef.current.delete(pitch);
+    }, KEY_RESET_MS);
+    resetTimeoutsRef.current.set(pitch, timeout);
+  };
+
+  const handleNoteOn = (pitch: number, timestamp: number, velocity: number) => {
+    const matcher = matcherRef.current;
+    const start = startRef.current;
+    if (!matcher || start === null || phaseRef.current !== 'listening') return;
+
+    const result = matcher.onNoteOn(pitch, timestamp - start, velocity);
+    resultKeyRef.current += 1;
+    setLiveResults((prev) => [...prev, { ...result, key: resultKeyRef.current }]);
+    flashKey(pitch, result.status);
+    playFeedback(result.status);
+    setAnnouncement(`${pitchName(pitch)}: ${result.status}`);
+  };
+
+  const handleNoteOff = (pitch: number, timestamp: number) => {
+    const matcher = matcherRef.current;
+    const start = startRef.current;
+    if (!matcher || start === null) return;
+    matcher.onNoteOff(pitch, timestamp - start);
+  };
 
   useEffect(() => {
     listenToAllMidiInputs((event) => {
-      const matcher = matcherRef.current;
-      const start = startRef.current;
-      if (!matcher || start === null) return;
-
-      const relativeTimestamp = event.timestamp - start;
-      if (event.type === 'on') {
-        const result = matcher.onNoteOn(event.pitch, relativeTimestamp, event.velocity);
-        resultKeyRef.current += 1;
-        setLiveResults((prev) => [...prev, { ...result, key: resultKeyRef.current }]);
-      } else {
-        matcher.onNoteOff(event.pitch, relativeTimestamp);
-      }
+      if (event.type === 'on') handleNoteOn(event.pitch, event.timestamp, event.velocity);
+      else handleNoteOff(event.pitch, event.timestamp);
     })
       .then((connection) => setInputNames(connection.inputNames))
       .catch((error: unknown) => setMidiError(error instanceof Error ? error.message : String(error)));
+
+    const stopComputerKeyboard = listenToComputerKeyboard((event) => {
+      if (event.type === 'on') handleNoteOn(event.pitch, event.timestamp, event.velocity);
+      else handleNoteOff(event.pitch, event.timestamp);
+    });
+
+    return stopComputerKeyboard;
+    // Intentionally mount-only: handleNoteOn/handleNoteOff read everything mutable
+    // through refs, so this closure never goes stale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleStart = () => {
+  const handleStart = async () => {
+    setPhase('demo');
+    setLiveResults([]);
+    setScore(null);
+    setKeyStates({});
+    await unlockAudio();
+    await playDemo(SCALE);
     matcherRef.current = new LessonMatcher(SCALE);
     startRef.current = performance.now();
     resultKeyRef.current = 0;
-    setLiveResults([]);
-    setScore(null);
-    setStarted(true);
+    setPhase('listening');
   };
 
   const handleFinish = () => {
@@ -69,61 +126,101 @@ function App() {
     if (!matcher || start === null) return;
     matcher.flushMissed(performance.now() - start);
     setScore(matcher.getScore().score);
-    setStarted(false);
+    setPhase('finished');
   };
+
+  const displayKeyStates: Partial<Record<number, KeyVisualStatus>> = {};
+  for (const pitch of TARGET_PITCHES) displayKeyStates[pitch] = 'target';
+  Object.assign(displayKeyStates, keyStates);
 
   return (
     <main id="harness">
-      <h1>PianoHub — MIDI engine test harness</h1>
-      <p>
-        Phase 1 goal: prove the matching engine works live against real hardware before any real
-        UI gets built.
-      </p>
+      <header className="harness-header">
+        <p className="eyebrow">PianoHub · Phase 1 prototype</p>
+        <h1>MIDI engine test harness</h1>
+        <p className="lede">
+          Proves live note-matching works before any real lesson UI exists. No hardware handy?
+          Play with your computer keyboard or click the keys below.
+        </p>
+      </header>
 
-      <section>
-        <h2>MIDI devices</h2>
-        {midiError && <p className="error">{midiError}</p>}
-        {!midiError && inputNames.length === 0 && <p>No MIDI devices detected yet — plug in the CT-S1 or NP15.</p>}
-        {inputNames.length > 0 && (
-          <ul>
-            {inputNames.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
-        )}
+      <section className="panel" aria-label="Input devices">
+        <div className="device-status">
+          <span className={`status-dot ${inputNames.length ? 'status-dot-on' : 'status-dot-off'}`} aria-hidden="true" />
+          <span>
+            {midiError
+              ? midiError
+              : inputNames.length > 0
+                ? `Connected: ${inputNames.join(', ')}`
+                : 'No MIDI hardware detected — that’s fine, use the keyboard below.'}
+          </span>
+        </div>
+        <p className="hint">Computer keyboard: {COMPUTER_KEYBOARD_HINT}</p>
       </section>
 
-      <section>
-        <h2>Test scale</h2>
-        <p>Play this C major scale, one note at a time, roughly on the beat:</p>
-        <ol className="scale">
+      <section className="panel keyboard-panel" aria-label="Piano and live feedback">
+        <Keyboard
+          lowPitch={KEYBOARD_LOW}
+          highPitch={KEYBOARD_HIGH}
+          keyStates={displayKeyStates}
+          onKeyDown={(pitch) => handleNoteOn(pitch, performance.now(), 100)}
+          onKeyUp={(pitch) => handleNoteOff(pitch, performance.now())}
+        />
+        <ol className="scale-reference">
           {SCALE.map((note) => (
             <li key={note.id}>{pitchName(note.pitch)}</li>
           ))}
         </ol>
       </section>
 
-      <section>
+      <section className="panel controls-panel">
         <div className="controls">
-          <button type="button" onClick={handleStart} disabled={started}>
-            Start
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => void handleStart()}
+            disabled={phase === 'demo' || phase === 'listening'}
+          >
+            {phase === 'demo' ? 'Playing demo…' : 'Start'}
           </button>
-          <button type="button" onClick={handleFinish} disabled={!started}>
+          <button type="button" className="btn-secondary" onClick={handleFinish} disabled={phase !== 'listening'}>
             Finish
           </button>
         </div>
-
-        <h2>Live results</h2>
-        <ul className="results">
-          {liveResults.map((result) => (
-            <li key={result.key} className={`status-${result.status}`}>
-              {pitchName(result.pitch)} — {result.status} ({result.timingScore.toFixed(2)})
-            </li>
-          ))}
-        </ul>
-
-        {score !== null && <p className="score">Score: {Math.round(score * 100)}%</p>}
+        <p className="phase-label">
+          {phase === 'idle' && 'Press Start to hear the scale, then play it back.'}
+          {phase === 'demo' && 'Listen…'}
+          {phase === 'listening' && 'Your turn — play the scale.'}
+          {phase === 'finished' && 'Lesson complete.'}
+        </p>
       </section>
+
+      <section className="panel results-panel" aria-label="Live results">
+        <h2>Live results</h2>
+        {liveResults.length === 0 ? (
+          <p className="hint">Results appear here as you play.</p>
+        ) : (
+          <ul className="results">
+            {liveResults.map((result) => (
+              <li key={result.key} className={`status-${result.status}`}>
+                <span className="result-pitch">{pitchName(result.pitch)}</span>
+                <span className="result-status">{result.status}</span>
+                <span className="result-score tabular">{result.timingScore.toFixed(2)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+      </section>
+
+      {score !== null && (
+        <section className="panel score-panel score-reveal" aria-label="Final score">
+          <p className="score-label">Score</p>
+          <p className="score-value tabular">{Math.round(score * 100)}%</p>
+        </section>
+      )}
     </main>
   );
 }

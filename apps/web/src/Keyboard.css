@@ -1,0 +1,80 @@
+.keyboard {
+  position: relative;
+  display: flex;
+  height: 140px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--code-bg);
+  box-shadow:
+    rgba(0, 0, 0, 0.12) 0 8px 20px -8px,
+    rgba(0, 0, 0, 0.08) 0 2px 6px -2px;
+}
+
+.key {
+  appearance: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.key-white {
+  position: relative;
+  height: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+  background: var(--key-white-bg);
+  transition-property: background-color, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.key-white + .key-white {
+  border-inline-start: none;
+}
+
+.key-black {
+  position: absolute;
+  top: 8px;
+  height: 62%;
+  z-index: 1;
+  border: none;
+  border-radius: 0 0 4px 4px;
+  background: var(--key-black-bg);
+  transition-property: background-color, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.key-target {
+  box-shadow: inset 0 0 0 2px var(--accent-border);
+}
+
+.key-correct {
+  background: var(--status-correct) !important;
+  box-shadow: 0 0 14px 2px var(--status-correct);
+}
+
+.key-early,
+.key-late {
+  background: var(--status-warning) !important;
+  box-shadow: 0 0 14px 2px var(--status-warning);
+}
+
+.key-missed,
+.key-extra {
+  background: var(--status-danger) !important;
+  box-shadow: 0 0 14px 2px var(--status-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key-white,
+  .key-black {
+    transition-duration: 1ms;
+  }
+}

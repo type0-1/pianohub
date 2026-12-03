@@ -11,6 +11,12 @@
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
+  --key-white-bg: #ffffff;
+  --key-black-bg: #2a2730;
+  --status-correct: #2e9e4f;
+  --status-warning: #c08a1e;
+  --status-danger: #d04b4b;
+
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
@@ -43,6 +49,12 @@
     --social-bg: rgba(47, 48, 58, 0.5);
     --shadow:
       rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+
+    --key-white-bg: #e8e6ea;
+    --key-black-bg: #0c0c10;
+    --status-correct: #4ade80;
+    --status-warning: #facc15;
+    --status-danger: #f87171;
   }
 
   #social .button-icon {
