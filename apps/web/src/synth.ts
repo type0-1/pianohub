@@ -67,13 +67,13 @@ export interface DemoNote {
 }
 
 /** Plays a lesson's notes audibly in sequence, relative to each note's startTime. */
-export async function playDemo(notes: DemoNote[]): Promise<void> {
+export async function playDemo(notes: DemoNote[], options: { type?: OscillatorType } = {}): Promise<void> {
   const sorted = [...notes].sort((a, b) => a.startTime - b.startTime);
   let elapsed = 0;
   for (const noteEvent of sorted) {
     await delay(noteEvent.startTime - elapsed);
     elapsed = noteEvent.startTime;
-    playTone(noteEvent.pitch, Math.min(noteEvent.duration, 450), { gain: 0.15 });
+    playTone(noteEvent.pitch, Math.min(noteEvent.duration, 450), { gain: 0.15, type: options.type });
   }
   await delay(300); // let the last note ring out
 }

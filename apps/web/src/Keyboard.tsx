@@ -1,6 +1,6 @@
 import './Keyboard.css';
 
-export type KeyVisualStatus = 'target' | 'correct' | 'early' | 'late' | 'missed' | 'extra';
+export type KeyVisualStatus = 'target' | 'played' | 'correct' | 'early' | 'late' | 'missed' | 'extra';
 
 interface KeyboardProps {
   lowPitch: number;

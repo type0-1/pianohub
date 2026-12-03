@@ -3,7 +3,7 @@ import { LessonMatcher } from '@pianohub/engine';
 import type { ExpectedNote, NoteResult } from '@pianohub/engine';
 import { listenToAllMidiInputs } from './midi';
 import { listenToComputerKeyboard, COMPUTER_KEYBOARD_HINT } from './keyboardInput';
-import { unlockAudio, playDemo, playFeedback } from './synth';
+import { unlockAudio, playTone, playDemo, playFeedback } from './synth';
 import { Keyboard, type KeyVisualStatus } from './Keyboard';
 import './App.css';
 
@@ -23,10 +23,17 @@ const SCALE: ExpectedNote[] = [60, 62, 64, 65, 67].map((pitch, i) => ({
   duration: 400,
 }));
 
-const KEYBOARD_LOW = 55; // G3
-const KEYBOARD_HIGH = 72; // C5
+const KEYBOARD_LOW = 36; // C2
+const KEYBOARD_HIGH = 96; // C7 — 61 keys, matching the CT-S1/NP15's real range
 const TARGET_PITCHES = new Set(SCALE.map((note) => note.pitch));
 const KEY_RESET_MS = 650;
+
+const TONE_OPTIONS: { value: OscillatorType; label: string }[] = [
+  { value: 'sine', label: 'Sine' },
+  { value: 'triangle', label: 'Triangle' },
+  { value: 'square', label: 'Square' },
+  { value: 'sawtooth', label: 'Sawtooth' },
+];
 
 type Phase = 'idle' | 'demo' | 'listening' | 'finished';
 
@@ -42,6 +49,12 @@ function App() {
   const [score, setScore] = useState<number | null>(null);
   const [keyStates, setKeyStates] = useState<Partial<Record<number, KeyVisualStatus>>>({});
   const [announcement, setAnnouncement] = useState('');
+  const [toneType, setToneType] = useState<OscillatorType>('sine');
+
+  const toneTypeRef = useRef<OscillatorType>('sine');
+  useEffect(() => {
+    toneTypeRef.current = toneType;
+  }, [toneType]);
 
   const matcherRef = useRef<LessonMatcher | null>(null);
   const startRef = useRef<number | null>(null);
@@ -68,10 +81,18 @@ function App() {
     resetTimeoutsRef.current.set(pitch, timeout);
   };
 
+  // Freeplay: every key always makes sound and flashes, hardware or not — lesson
+  // grading (matching + scoring) layers on top of that only while actively listening.
   const handleNoteOn = (pitch: number, timestamp: number, velocity: number) => {
+    void unlockAudio(); // harmless if already unlocked; lets freeplay work before Start is ever pressed
+    playTone(pitch, 320, { type: toneTypeRef.current, gain: 0.18 });
+
     const matcher = matcherRef.current;
     const start = startRef.current;
-    if (!matcher || start === null || phaseRef.current !== 'listening') return;
+    if (!matcher || start === null || phaseRef.current !== 'listening') {
+      flashKey(pitch, 'played');
+      return;
+    }
 
     const result = matcher.onNoteOn(pitch, timestamp - start, velocity);
     resultKeyRef.current += 1;
@@ -113,7 +134,7 @@ function App() {
     setScore(null);
     setKeyStates({});
     await unlockAudio();
-    await playDemo(SCALE);
+    await playDemo(SCALE, { type: toneType });
     matcherRef.current = new LessonMatcher(SCALE);
     startRef.current = performance.now();
     resultKeyRef.current = 0;
@@ -140,7 +161,8 @@ function App() {
         <h1>MIDI engine test harness</h1>
         <p className="lede">
           Proves live note-matching works before any real lesson UI exists. No hardware handy?
-          Play with your computer keyboard or click the keys below.
+          Click any of the 61 keys below, or play with your computer keyboard — freeplay always
+          makes sound, and Start grades you against the test scale on top of that.
         </p>
       </header>
 
@@ -158,7 +180,24 @@ function App() {
         <p className="hint">Computer keyboard: {COMPUTER_KEYBOARD_HINT}</p>
       </section>
 
-      <section className="panel keyboard-panel" aria-label="Piano and live feedback">
+      <section className="panel keyboard-panel" aria-label="Piano, freeplay, and live feedback">
+        <div className="keyboard-toolbar">
+          <ol className="scale-reference">
+            {SCALE.map((note) => (
+              <li key={note.id}>{pitchName(note.pitch)}</li>
+            ))}
+          </ol>
+          <label className="tone-picker">
+            Tone
+            <select value={toneType} onChange={(event) => setToneType(event.target.value as OscillatorType)}>
+              {TONE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <Keyboard
           lowPitch={KEYBOARD_LOW}
           highPitch={KEYBOARD_HIGH}
@@ -166,11 +205,6 @@ function App() {
           onKeyDown={(pitch) => handleNoteOn(pitch, performance.now(), 100)}
           onKeyUp={(pitch) => handleNoteOff(pitch, performance.now())}
         />
-        <ol className="scale-reference">
-          {SCALE.map((note) => (
-            <li key={note.id}>{pitchName(note.pitch)}</li>
-          ))}
-        </ol>
       </section>
 
       <section className="panel controls-panel">

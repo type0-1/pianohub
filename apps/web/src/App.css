@@ -1,5 +1,5 @@
 #harness {
-  max-width: 720px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 48px 20px 80px;
   text-align: left;
@@ -90,6 +90,14 @@
 
 /* ---- keyboard + scale reference ---- */
 
+.keyboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 .scale-reference {
   display: flex;
   gap: 8px;
@@ -97,6 +105,29 @@
   margin: 0;
   list-style: none;
   flex-wrap: wrap;
+}
+
+.tone-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+  flex: none;
+}
+
+.tone-picker select {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.tone-picker select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .scale-reference li {
