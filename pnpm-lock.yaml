@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
       oxlint:
         specifier: ^1.96.0
         version: 1.96.0
@@ -58,7 +61,11 @@ importers:
         specifier: ^8.4.0
         version: 8.4.1(@types/node@26.6.11)
 
-  packages/engine: {}
+  packages/engine:
+    dependencies:
+      '@xmldom/xmldom':
+        specifier: ^0.9.12
+        version: 0.9.12
 
 packages:
 
@@ -470,6 +477,10 @@ packages:
 
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
+
+  '@xmldom/xmldom@0.9.12':
+    resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
+    engines: {node: '>=14.6'}
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -986,6 +997,8 @@ snapshots:
       vite: 8.4.1(@types/node@26.6.11)
 
   '@vitest/spy@5.1.2': {}
+
+  '@xmldom/xmldom@0.9.12': {}
 
   assertion-error@2.0.1: {}
 
