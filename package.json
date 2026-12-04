@@ -7,7 +7,7 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "tsc -p apps/web/tsconfig.app.json && tsc -p apps/web/tsconfig.node.json && tsc -p packages/engine/tsconfig.json",
+    "typecheck": "tsc -p apps/web/tsconfig.app.json && tsc -p apps/web/tsconfig.node.json && tsc -p packages/engine/tsconfig.json && tsc -p apps/api/tsconfig.json",
     "test": "vitest run",
     "build": "pnpm --filter web build"
   },

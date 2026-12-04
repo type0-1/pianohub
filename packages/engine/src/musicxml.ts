@@ -1,5 +1,5 @@
 import { DOMParser } from '@xmldom/xmldom';
-import type { ExpectedNote } from './types';
+import type { ExpectedNote } from './types.js';
 
 /**
  * Parses the MusicXML subset PianoHub's drills/exercises actually need:

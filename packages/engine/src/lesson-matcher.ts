@@ -1,4 +1,4 @@
-import type { ExpectedNote, LessonScore, MatcherOptions, NoteResult, NoteStatus } from './types';
+import type { ExpectedNote, LessonScore, MatcherOptions, NoteResult, NoteStatus } from './types.js';
 
 const DEFAULTS = {
   toleranceMs: 150,
