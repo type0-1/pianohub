@@ -1,0 +1,17 @@
+.reading-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.osmd-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  overflow-x: auto;
+}
+
+.reading-lesson .controls {
+  display: flex;
+  gap: 12px;
+}

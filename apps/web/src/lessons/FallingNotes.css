@@ -1,0 +1,7 @@
+.falling-notes {
+  width: 100%;
+  height: 240px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--bg) 92%, black 8%);
+  display: block;
+}

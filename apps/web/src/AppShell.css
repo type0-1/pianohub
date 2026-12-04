@@ -1,0 +1,30 @@
+.app-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 16px 20px 0;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.app-tabs button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.app-tabs button.active {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--text-h);
+}
+
+#lesson-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 20px 80px;
+}
